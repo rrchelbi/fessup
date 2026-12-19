@@ -64,10 +64,12 @@ func rootCmd() *cobra.Command {
 		watching   bool
 		top        bool
 		oneFS      bool
+		largest    bool
+		count      int
 		completion string
 	)
 	cmd := &cobra.Command{
-		Use:   "fessup [flags] <file or dir>\n  fessup --deleted [flags] [dir]\n  fessup --watch [flags] <file or dir>\n  fessup --top [flags] [path]",
+		Use:   "fessup [flags] <file or dir>\n  fessup --deleted [flags] [dir]\n  fessup --watch [flags] <file or dir>\n  fessup --top [flags] [path]\n  fessup --largest [flags] [path]",
 		Short: "Find which processes are writing to a file, and how to stop them",
 		Long: `fessup lists the processes that hold a file open, with their user,
 command line and origin: a systemd service, a container, a cron job, an SSH
@@ -108,12 +110,20 @@ the files that grew, fastest first, with who wrote to them, when each
 filesystem will be full, and how to stop the writers of the fastest.
 -x keeps it to the filesystem holding path. It needs root.
 
+With --largest, for a disk that is already full and no longer filling, it
+walks the filesystem holding path (/ by default) and the disks mounted below
+it, and lists the files and the directories using the most space, who holds
+those files open, and the deleted files still held open. It advises how to
+stop the writers of the largest file being written to, and suggests a
+logrotate entry for the largest log nothing rotates. -n sets how many to
+list, -x keeps it to one filesystem. Run it as root to see every directory.
+
 Run it as root to see every user's processes.
 
 Exit status: 0 if a process has the file open (with -w, open for writing),
 for a directory if any file under it is held open or grew, and with --deleted
 if a deleted file is held open, with --watch if anything wrote, and with
---top if a file grew; 1 if not;
+--top if a file grew, and with --largest if it found a file; 1 if not;
 2 on an error or wrong usage.`,
 		Example: `  fessup /var/log/syslog
   fessup -w --sample 10s app.log
@@ -123,7 +133,8 @@ if a deleted file is held open, with --watch if anything wrote, and with
   sudo fessup --deleted /var/log
   sudo fessup --watch --sample 2m /var/log/app.log
   sudo fessup --top
-  sudo fessup --top --sample 1m /var`,
+  sudo fessup --top --sample 1m /var
+  sudo fessup --largest -n 30 /var`,
 
 		Version: version.Get().String(),
 
@@ -132,11 +143,15 @@ if a deleted file is held open, with --watch if anything wrote, and with
 			switch {
 			case completion != "":
 				check = cobra.NoArgs
-			case countTrue(deleted, watching, top) > 1:
-				return UsageError{errors.New("only one of --deleted, --watch and --top can be used at a time")}
-			case oneFS && !top:
-				return UsageError{errors.New("-x only applies to --top")}
-			case deleted, top:
+			case countTrue(deleted, watching, top, largest) > 1:
+				return UsageError{errors.New("only one of --deleted, --watch, --top and --largest can be used at a time")}
+			case oneFS && !top && !largest:
+				return UsageError{errors.New("-x only applies to --top and --largest")}
+			case cmd.Flags().Changed("count") && !largest:
+				return UsageError{errors.New("-n only applies to --largest")}
+			case count < 1:
+				return UsageError{errors.New("-n must be at least 1")}
+			case deleted, top, largest:
 				check = cobra.MaximumNArgs(1)
 			}
 			if err := check(cmd, args); err != nil {
@@ -174,6 +189,12 @@ if a deleted file is held open, with --watch if anything wrote, and with
 					limit = opts.Sample
 				}
 				return runTop(cmd, path, report.TopOptions{Duration: limit, OneFilesystem: oneFS}, asJSON)
+			case largest:
+				path := "/"
+				if len(args) == 1 {
+					path = args[0]
+				}
+				return runLargest(cmd, path, report.LargestOptions{Count: count, OneFilesystem: oneFS}, asJSON)
 			}
 			return runFile(cmd, args[0], opts, asJSON)
 		},
@@ -188,7 +209,9 @@ if a deleted file is held open, with --watch if anything wrote, and with
 	flags.BoolVar(&deleted, "deleted", false, "list deleted files still held open, optionally only those under a directory")
 	flags.BoolVar(&watching, "watch", false, "report processes as they write, until Ctrl-C or for --sample if given (needs root)")
 	flags.BoolVar(&top, "top", false, "find the files growing fastest on the filesystem holding path, / by default (needs root)")
-	flags.BoolVarP(&oneFS, "one-file-system", "x", false, "with --top, leave out the filesystems mounted below path")
+	flags.BoolVar(&largest, "largest", false, "list the files and directories using the most space under path, / by default")
+	flags.IntVarP(&count, "count", "n", 15, "with --largest, how many files and directories to list")
+	flags.BoolVarP(&oneFS, "one-file-system", "x", false, "with --top or --largest, leave out the filesystems mounted below path")
 	flags.DurationVar(&opts.Sample, "sample", 3*time.Second, "how long to watch the file grow; 0 to skip")
 	flags.StringVar(&completion, "completion", "", "print a completion script for `shell` (bash, zsh or fish)")
 	flags.BoolP("version", "V", false, "print the version")
@@ -303,6 +326,24 @@ func runTop(cmd *cobra.Command, path string, opts report.TopOptions, asJSON bool
 		return err
 	}
 	if t.Grown() == 0 {
+		return errNothingOpen
+	}
+	return nil
+}
+
+func runLargest(cmd *cobra.Command, path string, opts report.LargestOptions, asJSON bool) error {
+	if !asJSON {
+		fmt.Fprintf(cmd.ErrOrStderr(), "fessup: looking through %s for the largest files; Ctrl-C to stop\n", path)
+	}
+	l, err := report.BuildLargest(path, opts)
+	if err != nil {
+		return err
+	}
+	if err := render(cmd, asJSON, l, func(out io.Writer) error { return output.TextLargest(out, l) }); err != nil {
+		return err
+	}
+	warnDenied(cmd, l.Denied)
+	if len(l.Files) == 0 {
 		return errNothingOpen
 	}
 	return nil

@@ -28,6 +28,10 @@ type Mount struct {
 type Result struct {
 	Holding Mount   `json:"holding"`
 	Below   []Mount `json:"below"`
+	// Skipped are the mount points under path left out: kernel
+	// filesystems, images, shares, and second mounts of a filesystem
+	// already listed.
+	Skipped []string `json:"skipped"`
 }
 
 func (r Result) All() []Mount { return append([]Mount{r.Holding}, r.Below...) }
@@ -58,7 +62,11 @@ func under(all []Mount, path string) Result {
 	seen := map[string]bool{key(r.Holding): true}
 	visible := visibleMounts(all)
 	for _, m := range all {
-		if !visible[m.ID] || m.Point == r.Holding.Point || !isUnder(m.Point, path) || !Writable(m) || seen[key(m)] {
+		if !visible[m.ID] || m.Point == r.Holding.Point || !isUnder(m.Point, path) {
+			continue
+		}
+		if !Writable(m) || seen[key(m)] {
+			r.Skipped = append(r.Skipped, m.Point)
 			continue
 		}
 		seen[key(m)] = true

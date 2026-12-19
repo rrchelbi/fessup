@@ -24,6 +24,12 @@ Each release's section here becomes its GitHub release notes.
   file already there, and `logrotate --debug` to check it. It appears for a
   single file, for each file of a directory, and with `--top` for the file
   that grew most.
+- `fessup --largest [path]` lists the files and the directories using the
+  most space under path, `/` by default, for a disk that is already full and
+  no longer filling. It shows who holds those files open, the space the
+  deleted files still held open take, how to stop the writers of the largest
+  file being written to, and a logrotate entry for the largest log nothing
+  rotates. `-n` sets how many to list; `-x` keeps it to one filesystem.
 
 ### Changed
 

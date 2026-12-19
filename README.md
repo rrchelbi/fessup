@@ -66,13 +66,16 @@ fessup [flags] <file or dir>
 fessup --deleted [flags] [dir]
 fessup --watch [flags] <file or dir>
 fessup --top [flags] [path]
+fessup --largest [flags] [path]
 
   -w, --writers             only show descriptors open for writing
       --json                print the result as JSON
       --deleted             list deleted files still held open, optionally under dir
       --watch               report processes as they write, until Ctrl-C or for --sample (needs root)
       --top                 find the files growing fastest on the filesystem holding path, / by default (needs root)
-  -x, --one-file-system     with --top, leave out the filesystems mounted below path
+      --largest             list the files and directories using the most space under path, / by default
+  -n, --count int           with --largest, how many files and directories to list (default 15)
+  -x, --one-file-system     with --top or --largest, leave out the filesystems mounted below path
       --sample duration     how long to watch the file grow; 0 to skip (default 3s)
       --completion shell    print a completion script for bash, zsh or fish
   -V, --version             print the version
@@ -206,6 +209,39 @@ and close the file on each write are seen too. A file written without
 growing, as a database overwrites its pages, is only counted. A writer that
 exits at once can go unidentified, counted as `gone`; `fessup --watch` on
 that file names it. Writes through a memory mapping are not seen.
+
+**Already full.** `--top` only sees files that grow while it watches. When
+the disk filled up overnight and nothing is writing any more, `fessup
+--largest` walks the filesystem holding `/` (or the path given), and the disks
+mounted below it as `--top` does, and lists the files and the directories
+using the most space, with who holds those files open:
+
+```
+$ sudo fessup --largest /var
+fessup: looking through /var for the largest files; Ctrl-C to stop
+Looked through 412,331 files using 38.2 GiB under /var.
+
+USED      MODIFIED       HELD BY                      FILE
+12.0 GiB  2 minutes ago  812 dockerd (w)              /var/lib/docker/containers/3f2a…/3f2a…-json.log
+4.1 GiB   3 days ago     -                            /var/lib/postgresql/16/main/base/16384/2613
+1.9 GiB   1 hour ago     10371 java (w), 10422 tail   /var/log/app/app.log
+
+USED      FILES  DIRECTORY (the files directly in it)
+12.0 GiB  3      /var/lib/docker/containers/3f2a…
+2.3 GiB   41     /var/log/app
+
+Disk:  /var  1.7 GiB available of 50.0 GiB
+
+1 file deleted but still held open uses 3.0 GiB more, which no walk can find: fessup --deleted /var lists them.
+```
+
+followed by how to stop the writers of the largest file being written to,
+and a logrotate entry for the largest log nothing rotates. `(w)` marks a
+process writing to the file. Directories count only the files directly in
+them, so a directory of logs stands out from its parents. Space is what the
+file's blocks use, so a sparse file counts for what it really takes, and a
+file with several hard links counts once. `-n` sets how many files and
+directories to list, 15 by default. Run it as root to read every directory.
 
 **Growth.** How fast the file grew while sampled, and when the filesystem will
 be full at that rate. A file that grows while no process holds it open has a

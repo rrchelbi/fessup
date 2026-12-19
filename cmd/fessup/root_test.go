@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func TestRunText(t *testing.T) {
 }
 
 func TestRunUsage(t *testing.T) {
-	for _, args := range [][]string{{}, {"a", "b"}, {"--nope", "a"}, {"--completion", "bash", "a"}, {"--completion", "tcsh"}, {"--watch"}, {"--watch", "--deleted", "a"}, {"--top", "a", "b"}, {"--top", "--watch", "a"}, {"--top", "--deleted"}, {"-x", "a"}, {"--watch", "-x", "a"}} {
+	for _, args := range [][]string{{}, {"a", "b"}, {"--nope", "a"}, {"--completion", "bash", "a"}, {"--completion", "tcsh"}, {"--watch"}, {"--watch", "--deleted", "a"}, {"--top", "a", "b"}, {"--top", "--watch", "a"}, {"--top", "--deleted"}, {"-x", "a"}, {"--watch", "-x", "a"}, {"--largest", "--top"}, {"-n", "3", "a"}, {"--largest", "-n", "0"}, {"--largest", "a", "b"}} {
 		var stdout, stderr bytes.Buffer
 		if ec := run(context.Background(), args, &stdout, &stderr); ec != ExitError {
 			t.Errorf("run(%q) = %d, want %d", args, ec, ExitError)
@@ -229,5 +230,49 @@ func TestRunTopWithoutRoot(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "--top needs root") || strings.Contains(stderr.String(), "watching") {
 		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
+func TestRunLargest(t *testing.T) {
+	dir := t.TempDir()
+	big, small := filepath.Join(dir, "sub", "big.bin"), filepath.Join(dir, "small.bin")
+	if err := os.MkdirAll(filepath.Dir(big), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, size := range map[string]int{big: 2 << 20, small: 4 << 10} {
+		if err := os.WriteFile(path, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := os.OpenFile(big, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	var stdout, stderr bytes.Buffer
+	if ec := run(context.Background(), []string{"--largest", "--json", "-n", "5", dir}, &stdout, &stderr); ec != ExitFound {
+		t.Fatalf("exit %d: %s", ec, stderr.String())
+	}
+	var l report.Largest
+	if err := json.Unmarshal(stdout.Bytes(), &l); err != nil {
+		t.Fatal(err)
+	}
+	if l.Scanned != 2 || len(l.Files) != 2 || l.Files[0].Path != big || l.Files[1].Path != small {
+		t.Fatalf("largest = %+v, want big.bin then small.bin", l.Files)
+	}
+	if !slices.ContainsFunc(l.Files[0].Writers(), func(e report.Entry) bool { return e.Process.PID == os.Getpid() }) {
+		t.Errorf("holders of big.bin = %+v, want this test writing to it", l.Files[0].Holders)
+	}
+	if l.AdviceFor != big || len(l.Advice) == 0 {
+		t.Errorf("advice for %q: %+v, want how to stop the writers of big.bin", l.AdviceFor, l.Advice)
+	}
+	if len(l.Directories) != 2 || l.Directories[0].Path != filepath.Dir(big) || len(l.Filesystems) == 0 {
+		t.Errorf("directories %+v, filesystems %+v", l.Directories, l.Filesystems)
+	}
+
+	empty := t.TempDir()
+	if ec := run(context.Background(), []string{"--largest", empty}, &stdout, &stderr); ec != ExitNotFound {
+		t.Errorf("on an empty directory: exit %d, want %d", ec, ExitNotFound)
 	}
 }

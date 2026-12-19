@@ -41,6 +41,10 @@ func TestUnderRoot(t *testing.T) {
 	if got := points(r.Below); !slices.Equal(got, want) {
 		t.Errorf("below = %q, want %q", got, want)
 	}
+	skipped := []string{"/run", "/run/user/1000", "/dev", "/dev/shm", "/proc", "/snap/core24/1643", "/var/log", "/mnt/nas"}
+	if !slices.Equal(r.Skipped, skipped) {
+		t.Errorf("skipped = %q, want %q", r.Skipped, skipped)
+	}
 }
 
 func TestUnderSubdirectory(t *testing.T) {
