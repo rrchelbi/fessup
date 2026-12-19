@@ -21,8 +21,10 @@ type Top struct {
 	AvailableBytes uint64   `json:"available_bytes"`
 	SecondsToFull  *float64 `json:"seconds_to_full,omitempty"`
 	// Advice is for the writers of the file that grew most.
-	Advice     []advise.Advice `json:"advice"`
-	Overflowed bool            `json:"overflowed"`
+	Advice []advise.Advice `json:"advice"`
+	// Logrotate adds the logrotate entry the file that grew most has none of.
+	Logrotate  *advise.Advice `json:"logrotate,omitempty"`
+	Overflowed bool           `json:"overflowed"`
 }
 
 // Grown counts the files that grew; the others were written without growing.
@@ -64,6 +66,11 @@ func BuildTop(ctx context.Context, path string, duration time.Duration, started 
 				Files: []string{res.Files[0].Path}})
 		}
 		t.Advice = advise.For(writers)
+		if f := res.Files[0]; !f.Deleted {
+			if a, ok := advise.Unrotated(f.Path); ok {
+				t.Logrotate = &a
+			}
+		}
 	}
 	return t, nil
 }

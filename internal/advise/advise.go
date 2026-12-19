@@ -5,6 +5,7 @@ package advise
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/user"
@@ -41,29 +42,40 @@ type Advice struct {
 // The commands it runs only read state: systemctl show, docker inspect and
 // crontab -l.
 type env struct {
-	euid     int
-	run      func(name string, args ...string) (string, error)
-	readFile func(path string) ([]byte, error)
-	glob     func(pattern string) ([]string, error)
-	cmdline  func(pid int) ([]string, error)
-	status   func(pid int) (proc.Status, error)
-	resolve  func(path string) (string, error)
-	userName func(uid int) string
+	euid      int
+	run       func(name string, args ...string) (string, error)
+	readFile  func(path string) ([]byte, error)
+	glob      func(pattern string) ([]string, error)
+	cmdline   func(pid int) ([]string, error)
+	status    func(pid int) (proc.Status, error)
+	resolve   func(path string) (string, error)
+	userName  func(uid int) string
+	groupName func(gid int) string
+	stat      func(path string) (uid, gid int, mode fs.FileMode, err error)
 }
 
 const lookupTimeout = 2 * time.Second
 
 func systemEnv() env {
 	return env{
-		euid:     os.Geteuid(),
-		run:      runWithTimeout,
-		readFile: os.ReadFile,
-		glob:     filepath.Glob,
-		cmdline:  proc.ReadCmdline,
-		status:   proc.ReadStatus,
-		resolve:  filepath.EvalSymlinks,
-		userName: lookupUser,
+		euid:      os.Geteuid(),
+		run:       runWithTimeout,
+		readFile:  os.ReadFile,
+		glob:      filepath.Glob,
+		cmdline:   proc.ReadCmdline,
+		status:    proc.ReadStatus,
+		resolve:   filepath.EvalSymlinks,
+		userName:  lookupUser,
+		groupName: lookupGroup,
+		stat:      statOwner,
 	}
+}
+
+func lookupGroup(gid int) string {
+	if g, err := user.LookupGroupId(strconv.Itoa(gid)); err == nil {
+		return g.Name
+	}
+	return strconv.Itoa(gid)
 }
 
 func lookupUser(uid int) string {

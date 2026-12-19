@@ -22,6 +22,12 @@ type fakeSystem struct {
 	cmdlines map[int][]string
 	statuses map[int]proc.Status
 	links    map[string]string
+	dirs     map[string]fakeDir
+}
+
+type fakeDir struct {
+	uid, gid int
+	mode     fs.FileMode
 }
 
 func (f fakeSystem) env(euid int) env {
@@ -67,7 +73,14 @@ func (f fakeSystem) env(euid int) env {
 			}
 			return path, nil
 		},
-		userName: func(uid int) string { return "user" + strconv.Itoa(uid) },
+		userName:  func(uid int) string { return "user" + strconv.Itoa(uid) },
+		groupName: func(gid int) string { return "group" + strconv.Itoa(gid) },
+		stat: func(path string) (int, int, fs.FileMode, error) {
+			if d, ok := f.dirs[path]; ok {
+				return d.uid, d.gid, d.mode, nil
+			}
+			return 0, 0, 0o755, nil
+		},
 	}
 }
 

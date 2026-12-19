@@ -74,6 +74,7 @@ func Text(w io.Writer, r report.Report) error {
 			fmt.Fprintf(tw, "%s%s\n", indent, n)
 		}
 	}
+	writeLogrotate(tw, r.Logrotate, "it")
 	if err := tw.Flush(); err != nil {
 		return err
 	}
@@ -236,6 +237,16 @@ func writeAdvice(w io.Writer, a advise.Advice) {
 	for _, n := range a.Notes {
 		fmt.Fprintf(w, "    %s\n", controlEscaper.Replace(n))
 	}
+}
+
+// writeLogrotate names the log as subject.
+func writeLogrotate(w io.Writer, a *advise.Advice, subject string) {
+	if a == nil {
+		return
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "Nothing rotates %s. To add a logrotate entry for it (fessup has not run these):\n", subject)
+	writeAdvice(w, *a)
 }
 
 func humanBytes(n float64) string {

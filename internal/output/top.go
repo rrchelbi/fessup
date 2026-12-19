@@ -68,6 +68,9 @@ func TextTop(w io.Writer, t report.Top) error {
 			writeAdvice(tw, a)
 		}
 	}
+	if len(t.Files) > 0 {
+		writeLogrotate(tw, t.Logrotate, controlEscaper.Replace(t.Files[0].Path))
+	}
 	if grown > 0 {
 		fmt.Fprintln(tw)
 		fmt.Fprintln(tw, "For the whole story of one file: fessup -w <file>, or sudo fessup --watch <file> for writers that come and go.")

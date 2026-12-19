@@ -145,6 +145,17 @@ entry in `/etc/logrotate.d` covers the log, it names it and suggests
 `copytruncate`, so it does not happen again. Asked about the empty new
 `app.log`, fessup points to the old file still being written.
 
+**Logs nothing rotates.** A log that grows while no logrotate entry covers
+it is never trimmed. For a file that grew while sampled and looks like a log
+(a `.log` file, or anything under `/var/log`), fessup checks
+`/etc/logrotate.conf` and `/etc/logrotate.d`, and when no entry matches it
+prints one to add: weekly, 4 copies kept, compressed, rotated early past
+100M, with `copytruncate` so the writers need not reopen the log, and `su`
+when a user other than root owns the directory. It never replaces an entry
+already there, and gives `logrotate --debug` to check the new one. Logs in
+`/tmp` and the like, rotated copies, and logs a daemon rotates itself
+(containers', the journal) are left out.
+
 **Deleted files.** `df` says the disk is full but `du` can't find what is using
 it: a process still holds a file that was deleted, and its space only comes back
 once the file is closed. `fessup --deleted` lists every such file, largest

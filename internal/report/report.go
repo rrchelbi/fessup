@@ -39,6 +39,20 @@ type Report struct {
 	// away while processes still write to them. They are only looked for
 	// when nothing writes to this one.
 	RotatedAway []Report `json:"rotated_away,omitempty"`
+	// Logrotate adds the logrotate entry a growing log has none of.
+	Logrotate *advise.Advice `json:"logrotate,omitempty"`
+}
+
+// suggestLogrotate is only for a log seen growing: one that grows nowhere
+// near the disk's limits is not worth a new logrotate entry, and a rotated
+// one already has one.
+func (r *Report) suggestLogrotate() {
+	if r.Growth == nil || r.Growth.BytesPerSecond <= 0 || r.Rotation != nil || r.Target.Deleted {
+		return
+	}
+	if a, ok := advise.Unrotated(r.Target.Path); ok {
+		r.Logrotate = &a
+	}
 }
 
 // Rotation means the file was renamed or deleted, and another file now has
@@ -96,6 +110,7 @@ func Build(ctx context.Context, path string, opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("measure growth: %w", err)
 		}
 		r.Growth = &g
+		r.suggestLogrotate()
 	}
 	return r, nil
 }
@@ -225,6 +240,9 @@ func BuildDirectory(ctx context.Context, dir string, opts Options) (Directory, e
 		}
 		g.Interrupted = ctx.Err() != nil
 		d.Files = append(d.Files, Report{Target: t, Entries: []Entry{}, Growth: &g, Advice: []advise.Advice{}})
+	}
+	for i := range d.Files {
+		d.Files[i].suggestLogrotate()
 	}
 	slices.SortStableFunc(d.Files, func(a, b Report) int {
 		return cmp.Or(cmp.Compare(rate(b), rate(a)), cmp.Compare(b.Target.DiskUsage, a.Target.DiskUsage))
