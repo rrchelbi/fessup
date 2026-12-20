@@ -2,7 +2,7 @@
 
 Each release's section here becomes its GitHub release notes.
 
-## Unreleased
+## [v0.4.0] - 2026-12-20
 
 ### Added
 
@@ -18,7 +18,6 @@ Each release's section here becomes its GitHub release notes.
   - A systemd journal file: `journalctl --rotate --vacuum-size`, the
     `SystemMaxUse=` in force and how to lower it, and the services that
     logged most in the last minute, with how to stop the first.
-
 - A log that grows while no logrotate entry covers it gets one to add: a
   ready-to-run command writing it to `/etc/logrotate.d`, without replacing a
   file already there, and `logrotate --debug` to check it. It appears for a
