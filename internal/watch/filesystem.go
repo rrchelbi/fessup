@@ -41,21 +41,40 @@ type GrownFile struct {
 }
 
 type FilesystemResult struct {
-	Dev            uint64      `json:"dev"`
-	Seconds        float64     `json:"seconds"`
-	Files          []GrownFile `json:"files"`
-	AvailableBytes uint64      `json:"available_bytes"`
-	Overflowed     bool        `json:"overflowed"`
+	// Dev and AvailableBytes are those of the filesystem holding the first
+	// path.
+	Dev            uint64 `json:"dev"`
+	AvailableBytes uint64 `json:"available_bytes"`
+	// Watched are the filesystems watched, in the order of the paths given.
+	Watched    []WatchedFS `json:"watched"`
+	Skipped    []SkippedFS `json:"skipped,omitempty"`
+	Seconds    float64     `json:"seconds"`
+	Files      []GrownFile `json:"files"`
+	Overflowed bool        `json:"overflowed"`
 }
 
-// Filesystem reports the files written to anywhere on the filesystem that
-// holds path, until ctx ends or, if duration is not 0, for that long. Files
-// that grew most come first.
+type WatchedFS struct {
+	Path           string `json:"path"`
+	Dev            uint64 `json:"dev"`
+	AvailableBytes uint64 `json:"available_bytes"`
+}
+
+// SkippedFS is a filesystem that could not be watched, such as one that
+// fanotify does not support.
+type SkippedFS struct {
+	Path  string `json:"path"`
+	Error string `json:"error"`
+}
+
+// Filesystem reports the files written to anywhere on the filesystems that
+// hold paths, until ctx ends or, if duration is not 0, for that long. Files
+// that grew most come first. The first path must be watched; the others are
+// skipped when they cannot be. started gets the paths watched.
 //
 // Unlike Watch, nothing waits for fessup: holding up every open on a whole
 // filesystem could hang the machine. A writer that exits at once may
 // therefore go unidentified, though its file is still counted.
-func Filesystem(ctx context.Context, path string, duration time.Duration, started func()) (FilesystemResult, error) {
+func Filesystem(ctx context.Context, paths []string, duration time.Duration, started func(watched []string)) (FilesystemResult, error) {
 	fd, err := unix.FanotifyInit(unix.FAN_CLASS_NOTIF|unix.FAN_CLOEXEC|unix.FAN_NONBLOCK,
 		unix.O_RDONLY|unix.O_LARGEFILE|unix.O_CLOEXEC|unix.O_NONBLOCK)
 	if errors.Is(err, unix.EPERM) {
@@ -65,16 +84,29 @@ func Filesystem(ctx context.Context, path string, duration time.Duration, starte
 	}
 	defer unix.Close(fd)
 
-	var st unix.Stat_t
-	if err := unix.Stat(path, &st); err != nil {
-		return FilesystemResult{}, &os.PathError{Op: "stat", Path: path, Err: err}
-	}
-	if err := unix.FanotifyMark(fd, unix.FAN_MARK_ADD|unix.FAN_MARK_FILESYSTEM, unix.FAN_MODIFY, unix.AT_FDCWD, path); err != nil {
-		return FilesystemResult{}, fmt.Errorf("watch the filesystem holding %s: %w", path, err)
+	var r FilesystemResult
+	var watched []string
+	for i, path := range paths {
+		var st unix.Stat_t
+		err := unix.Stat(path, &st)
+		if err != nil {
+			err = &os.PathError{Op: "stat", Path: path, Err: err}
+		} else if err = unix.FanotifyMark(fd, unix.FAN_MARK_ADD|unix.FAN_MARK_FILESYSTEM, unix.FAN_MODIFY, unix.AT_FDCWD, path); err != nil {
+			err = fmt.Errorf("watch the filesystem holding %s: %w", path, err)
+		}
+		switch {
+		case err != nil && i == 0:
+			return FilesystemResult{}, err
+		case err != nil:
+			r.Skipped = append(r.Skipped, SkippedFS{Path: path, Error: err.Error()})
+		default:
+			r.Watched = append(r.Watched, WatchedFS{Path: path, Dev: st.Dev})
+			watched = append(watched, path)
+		}
 	}
 
 	if started != nil {
-		started()
+		started(watched)
 	}
 	if duration > 0 {
 		var cancel context.CancelFunc
@@ -89,14 +121,17 @@ func Filesystem(ctx context.Context, path string, duration time.Duration, starte
 		return FilesystemResult{}, err
 	}
 
-	r := fw.result(time.Since(start))
-	r.Dev = st.Dev
-	var fs unix.Statfs_t
-	if err := unix.Statfs(path, &fs); err != nil {
-		return FilesystemResult{}, fmt.Errorf("statfs %s: %w", path, err)
+	res := fw.result(time.Since(start))
+	res.Watched, res.Skipped = r.Watched, r.Skipped
+	for i, w := range res.Watched {
+		var fs unix.Statfs_t
+		if err := unix.Statfs(w.Path, &fs); err != nil {
+			return FilesystemResult{}, fmt.Errorf("statfs %s: %w", w.Path, err)
+		}
+		res.Watched[i].AvailableBytes = fs.Bavail * uint64(cmp.Or(fs.Frsize, fs.Bsize))
 	}
-	r.AvailableBytes = fs.Bavail * uint64(cmp.Or(fs.Frsize, fs.Bsize))
-	return r, nil
+	res.Dev, res.AvailableBytes = res.Watched[0].Dev, res.Watched[0].AvailableBytes
+	return res, nil
 }
 
 type fileKey struct{ dev, ino uint64 }

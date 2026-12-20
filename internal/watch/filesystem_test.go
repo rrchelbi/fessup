@@ -80,7 +80,7 @@ func TestFilesystemWithoutRoot(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root")
 	}
-	_, err := Filesystem(context.Background(), t.TempDir(), time.Millisecond, nil)
+	_, err := Filesystem(context.Background(), []string{t.TempDir()}, time.Millisecond, nil)
 	if !errors.Is(err, ErrNeedsRoot) {
 		t.Errorf("err = %v, want ErrNeedsRoot", err)
 	}
@@ -94,7 +94,7 @@ func TestWatchFilesystemFindsGrowingFile(t *testing.T) {
 	}
 	done := make(chan FilesystemResult)
 	go func() {
-		r, err := Filesystem(context.Background(), filepath.Dir(log), 2*time.Second, nil)
+		r, err := Filesystem(context.Background(), []string{filepath.Dir(log)}, 2*time.Second, nil)
 		if err != nil {
 			t.Error(err)
 		}

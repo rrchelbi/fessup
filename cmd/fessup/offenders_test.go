@@ -505,3 +505,53 @@ func TestJournalAsRoot(t *testing.T) {
 	}
 	noAdviceRuns(t, r, "systemd-journald")
 }
+
+func topJSON(t *testing.T, args ...string) report.Top {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if ec := run(context.Background(), append([]string{"--top", "--json", "--sample", "2s"}, args...), &stdout, &stderr); ec != ExitFound && ec != ExitNotFound {
+		t.Fatalf("exit %d: %s", ec, stderr.String())
+	}
+	var top report.Top
+	if err := json.Unmarshal(stdout.Bytes(), &top); err != nil {
+		t.Fatal(err)
+	}
+	return top
+}
+
+// A filesystem mounted below the path is watched too, unless -x.
+func TestTopCrossesMountsAsRoot(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	parent := t.TempDir()
+	mnt := filepath.Join(parent, "mnt")
+	if err := os.Mkdir(mnt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("mount", "-t", "tmpfs", "-o", "size=16m", "fessup-test", mnt).CombinedOutput(); err != nil {
+		t.Fatalf("mount: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { exec.Command("umount", "-l", mnt).Run() })
+	log := filepath.Join(mnt, "app.log")
+	cmd := startBackground(t, "steady.sh", log)
+	waitUntilWritten(t, log, 5*time.Second)
+
+	top := topJSON(t, parent)
+	i := slices.IndexFunc(top.Files, func(f watch.GrownFile) bool { return f.Path == log })
+	if i < 0 {
+		t.Fatalf("%s not among the files written to: %+v", log, top.Files)
+	}
+	if !slices.ContainsFunc(top.Files[i].Writers, func(w watch.FileWriter) bool { return w.Process.PID == cmd.Process.Pid }) {
+		t.Errorf("writers = %+v, want steady.sh (PID %d)", top.Files[i].Writers, cmd.Process.Pid)
+	}
+	j := slices.IndexFunc(top.Filesystems, func(fs report.TopFilesystem) bool { return fs.MountPoint == mnt })
+	if j < 1 || top.Filesystems[j].FSType != "tmpfs" || top.Filesystems[j].BytesPerSecond <= 0 || top.Filesystems[j].SecondsToFull == nil {
+		t.Errorf("filesystems = %+v, want %s growing", top.Filesystems, mnt)
+	}
+
+	top = topJSON(t, "-x", parent)
+	if len(top.Filesystems) != 1 || slices.ContainsFunc(top.Files, func(f watch.GrownFile) bool { return f.Path == log }) {
+		t.Errorf("with -x: filesystems %+v, files %+v; want only the one holding %s", top.Filesystems, top.Files, parent)
+	}
+}

@@ -22,7 +22,18 @@ func TextTop(w io.Writer, t report.Top) error {
 	if t.Interrupted {
 		over += " (interrupted)"
 	}
-	fmt.Fprintf(tw, "Watched the filesystem holding %s (device %d:%d) for %s.\n", t.Path, major(t.Dev), minor(t.Dev), over)
+	also := ""
+	if len(t.Filesystems) > 1 {
+		var points []string
+		for _, fs := range t.Filesystems[1:] {
+			points = append(points, controlEscaper.Replace(fs.MountPoint))
+		}
+		also = ", and those mounted at " + strings.Join(points, ", ") + ","
+	}
+	fmt.Fprintf(tw, "Watched the filesystem holding %s (device %d:%d)%s for %s.\n", t.Path, major(t.Dev), minor(t.Dev), also, over)
+	for _, s := range t.Skipped {
+		fmt.Fprintf(tw, "Could not watch %s: %s\n", controlEscaper.Replace(s.Path), s.Error)
+	}
 	grown := t.Grown()
 	switch grown {
 	case 0:
@@ -54,11 +65,7 @@ func TextTop(w io.Writer, t report.Top) error {
 			fmt.Fprintf(tw, "and %d more.\n", grown-topShown)
 		}
 		fmt.Fprintln(tw)
-		fmt.Fprintf(tw, "Disk:\t%s available", humanBytes(float64(t.AvailableBytes)))
-		if t.SecondsToFull != nil {
-			fmt.Fprintf(tw, ", full in %s at %s/s, all these files together", approx(*t.SecondsToFull), humanBytes(t.BytesPerSecond))
-		}
-		fmt.Fprintln(tw)
+		writeTopDisks(tw, t)
 	}
 
 	if len(t.Advice) > 0 {
@@ -76,6 +83,31 @@ func TextTop(w io.Writer, t report.Top) error {
 		fmt.Fprintln(tw, "For the whole story of one file: fessup -w <file>, or sudo fessup --watch <file> for writers that come and go.")
 	}
 	return tw.Flush()
+}
+
+// writeTopDisks gives one line for the filesystem holding the path and one
+// for each other that grew.
+func writeTopDisks(w io.Writer, t report.Top) {
+	if len(t.Filesystems) == 0 {
+		t.Filesystems = []report.TopFilesystem{{AvailableBytes: t.AvailableBytes, BytesPerSecond: t.BytesPerSecond, SecondsToFull: t.SecondsToFull}}
+	}
+	several := len(t.Filesystems) > 1
+	label := "Disk:"
+	for i, fs := range t.Filesystems {
+		if i > 0 && fs.BytesPerSecond <= 0 {
+			continue
+		}
+		fmt.Fprint(w, label+"\t")
+		if several {
+			fmt.Fprintf(w, "%s\t", controlEscaper.Replace(fs.MountPoint))
+		}
+		fmt.Fprintf(w, "%s available", humanBytes(float64(fs.AvailableBytes)))
+		if fs.SecondsToFull != nil {
+			fmt.Fprintf(w, ", full in %s at %s/s, all these files together", approx(*fs.SecondsToFull), humanBytes(fs.BytesPerSecond))
+		}
+		fmt.Fprintln(w)
+		label = ""
+	}
 }
 
 func wereWritten(n int) string {

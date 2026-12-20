@@ -66,3 +66,45 @@ func TestTextTopNothingGrew(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 }
+
+func TestTextTopSeveralFilesystems(t *testing.T) {
+	rootFull, homeFull := 86400.0*8, 3600.0*3
+	r := report.Top{
+		Path: "/", Dev: 8<<8 | 2, Seconds: 10,
+		Files: []watch.GrownFile{
+			{Path: "/home/me/big.log", Grew: 1 << 20, BytesPerSecond: 1 << 17},
+			{Path: "/var/log/app.log", Grew: 1 << 10, BytesPerSecond: 100},
+		},
+		Filesystems: []report.TopFilesystem{
+			{MountPoint: "/", AvailableBytes: 1 << 30, BytesPerSecond: 100, SecondsToFull: &rootFull},
+			{MountPoint: "/boot", AvailableBytes: 1 << 28},
+			{MountPoint: "/home", AvailableBytes: 1 << 31, BytesPerSecond: 1 << 17, SecondsToFull: &homeFull},
+		},
+		Skipped: []watch.SkippedFS{{Path: "/mnt/odd", Error: "operation not supported"}},
+		Advice:  []advise.Advice{},
+	}
+	var buf strings.Builder
+	if err := TextTop(&buf, r); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"Watched the filesystem holding / (device 8:2), and those mounted at /boot, /home, for 10.0s.\n",
+		"Could not watch /mnt/odd: operation not supported\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, row := range []string{
+		`(?m)^Disk: +/ +1\.0 GiB available, full in about 8 days at 100 B/s`,
+		`(?m)^ +/home +2\.0 GiB available, full in about 3h 00m at 128\.0 KiB/s`,
+	} {
+		if !regexp.MustCompile(row).MatchString(out) {
+			t.Errorf("no line matching %s in:\n%s", row, out)
+		}
+	}
+	if strings.Contains(out, "/boot  ") {
+		t.Errorf("a disk line for /boot, which did not grow:\n%s", out)
+	}
+}

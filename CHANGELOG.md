@@ -24,9 +24,22 @@ Each release's section here becomes its GitHub release notes.
   file already there, and `logrotate --debug` to check it. It appears for a
   single file, for each file of a directory, and with `--top` for the file
   that grew most.
+- `fessup --largest [path]` lists the files and the directories using the
+  most space under path, `/` by default, for a disk that is already full and
+  no longer filling. It shows who holds those files open, the space the
+  deleted files still held open take, how to stop the writers of the largest
+  file being written to, and a logrotate entry for the largest log nothing
+  rotates. `-n` sets how many to list; `-x` keeps it to one filesystem.
 
 ### Changed
 
+- `--top` also watches the disks mounted below the path, such as a separate
+  `/home` under `/`, and tmpfs outside `/dev` and `/run`, with a line for
+  each filesystem that grew saying when it will be full. `-x`
+  (`--one-file-system`) keeps it to the filesystem holding the path, as
+  before. In the JSON, `filesystems` has each one, and `bytes_per_second`,
+  `available_bytes` and `seconds_to_full` are now those of the filesystem
+  holding the path.
 - culprit is now called fessup. The command, the Go module
   (`github.com/rrchelbi/fessup`), the release binaries
   (`fessup-linux-amd64`, `fessup-linux-arm64`) and the `CULPRIT_*`
