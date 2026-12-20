@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rrchelbi/culprit/internal/advise"
+	"github.com/rrchelbi/fessup/internal/advise"
 	"golang.org/x/sys/unix"
 )
 

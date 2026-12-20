@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/rrchelbi/culprit/internal/advise"
-	"github.com/rrchelbi/culprit/internal/proc"
-	"github.com/rrchelbi/culprit/internal/watch"
+	"github.com/rrchelbi/fessup/internal/advise"
+	"github.com/rrchelbi/fessup/internal/proc"
+	"github.com/rrchelbi/fessup/internal/watch"
 )
 
 type WatchedWriter struct {
@@ -22,7 +22,7 @@ type Watch struct {
 	Interrupted bool            `json:"interrupted"`
 	Writers     []WatchedWriter `json:"writers"`
 	Advice      []advise.Advice `json:"advice"`
-	// Unidentified writers exited before culprit could see who they were.
+	// Unidentified writers exited before fessup could see who they were.
 	Unidentified      int                      `json:"unidentified"`
 	UnidentifiedFiles []watch.UnidentifiedFile `json:"unidentified_files"`
 	Overflowed        bool                     `json:"overflowed"`
@@ -52,7 +52,7 @@ func BuildWatch(ctx context.Context, path string, duration time.Duration, hooks 
 		_, err := proc.ReadStatus(wr.Process.PID)
 		exited := err != nil
 		w.Writers = append(w.Writers, WatchedWriter{Writer: wr, Exited: exited})
-		writers = append(writers, advise.Writer{Process: wr.Process, Origin: wr.Origin, Exited: exited})
+		writers = append(writers, advise.Writer{Process: wr.Process, Origin: wr.Origin, Exited: exited, Files: wr.Files})
 	}
 	w.Advice = advise.For(writers)
 	return w, nil

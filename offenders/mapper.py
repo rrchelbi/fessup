@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes to its file only through a shared memory mapping, like a database:
-the file never grows and no file offset moves. culprit finds it as a mem row."""
+the file never grows and no file offset moves. fessup finds it as a mem row."""
 import mmap
 import os
 import sys

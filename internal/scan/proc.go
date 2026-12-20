@@ -6,7 +6,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/proc"
 )
 
 func readHandle(pid, fd int) (Handle, error) {

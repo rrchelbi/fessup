@@ -21,8 +21,8 @@ func TestParseCgroup(t *testing.T) {
 			cgroup{unit: "nginx.service"}},
 		{"template instance", "0::/system.slice/system-getty.slice/getty@tty1.service\n",
 			cgroup{unit: "getty@tty1.service"}},
-		{"user service", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/culprit-probe.service\n",
-			cgroup{unit: "culprit-probe.service", underUserManager: true}},
+		{"user service", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/fessup-probe.service\n",
+			cgroup{unit: "fessup-probe.service", underUserManager: true}},
 		{"login session", "0::/user.slice/user-1000.slice/session-21.scope\n",
 			cgroup{unit: "session-21.scope"}},
 		{"docker, systemd driver", "0::/system.slice/docker-" + dockerID + ".scope\n",
@@ -71,8 +71,8 @@ func TestClassify(t *testing.T) {
 			chainOf("systemd"), "", "service nginx.service"},
 		{"service started through sh -c", self("python3"), cgroup{unit: "app.service"},
 			chainOf("sh", "systemd"), "", "service app.service"},
-		{"user service", self("sleep"), cgroup{unit: "culprit-probe.service", underUserManager: true},
-			chainOf("systemd", "systemd"), "", "user service culprit-probe.service"},
+		{"user service", self("sleep"), cgroup{unit: "fessup-probe.service", underUserManager: true},
+			chainOf("systemd", "systemd"), "", "user service fessup-probe.service"},
 		{"docker container", self("sleep"), cgroup{unit: "docker-x.scope", containerID: dockerID, runtime: "docker"},
 			chainOf("containerd-shim", "systemd"), "", "docker 776604c0442e"},
 		{"container seen only through its shim", self("sleep"), cgroup{},
@@ -150,7 +150,7 @@ func TestDetectUserService(t *testing.T) {
 	if _, err := exec.LookPath("systemd-run"); err != nil {
 		t.Skip("systemd-run not installed")
 	}
-	unit := "culprit-test-" + strconv.Itoa(os.Getpid())
+	unit := "fessup-test-" + strconv.Itoa(os.Getpid())
 	if out, err := exec.Command("systemd-run", "--user", "--unit", unit, "sleep", "30").CombinedOutput(); err != nil {
 		t.Skipf("no user systemd: %v: %s", err, out)
 	}

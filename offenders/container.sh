@@ -1,9 +1,9 @@
 #!/bin/sh
 # Writes to a bind-mounted file from a Docker container with the restart
-# policy always. It runs as you, so culprit can read its descriptors.
+# policy always. It runs as you, so fessup can read its descriptors.
 set -eu
 log=$(realpath "${1:?usage: container.sh <file>}")
-name=${CULPRIT_OFFENDER:-culprit-offender}
+name=${FESSUP_OFFENDER:-fessup-offender}
 # Create the file first: a missing bind-mount source would be created as root.
 touch "$log"
 docker run -d --name "$name" --restart always --user "$(id -u):$(id -g)" \

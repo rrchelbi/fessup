@@ -65,12 +65,12 @@ func TestDeletedSkipsFilesWithAnotherName(t *testing.T) {
 }
 
 func TestDeletedSkipsMemfd(t *testing.T) {
-	fd, err := unix.MemfdCreate("culprit-test", 0)
+	fd, err := unix.MemfdCreate("fessup-test", 0)
 	if err != nil {
 		t.Skipf("memfd_create: %v", err)
 	}
 	defer unix.Close(fd)
-	if _, ok := findDeleted(t, Options{}, "/memfd:culprit-test"); ok {
+	if _, ok := findDeleted(t, Options{}, "/memfd:fessup-test"); ok {
 		t.Error("memfd reported as a deleted file")
 	}
 }

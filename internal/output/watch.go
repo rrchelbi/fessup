@@ -7,8 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/rrchelbi/culprit/internal/report"
-	"github.com/rrchelbi/culprit/internal/watch"
+	"github.com/rrchelbi/fessup/internal/report"
+	"github.com/rrchelbi/fessup/internal/watch"
 )
 
 const clock = "15:04:05"
@@ -36,7 +36,7 @@ func TextWatch(w io.Writer, r report.Watch) error {
 		fmt.Fprintf(tw, "%d processes wrote to %s in %s.\n", len(r.Writers), r.Path, over)
 	}
 	if r.Unidentified > 0 {
-		fmt.Fprintf(tw, "%d more exited before culprit could see who they were.\n", r.Unidentified)
+		fmt.Fprintf(tw, "%d more exited before fessup could see who they were.\n", r.Unidentified)
 		writeOpeners(tw, r)
 	}
 	if r.Overflowed {
@@ -66,7 +66,7 @@ func TextWatch(w io.Writer, r report.Watch) error {
 	}
 	if len(r.Advice) > 0 {
 		fmt.Fprintln(tw)
-		fmt.Fprintln(tw, "To stop it (culprit has not run any of these):")
+		fmt.Fprintln(tw, "To stop it (fessup has not run any of these):")
 		for _, a := range r.Advice {
 			writeAdvice(tw, a)
 		}

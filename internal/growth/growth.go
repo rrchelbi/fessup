@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/proc"
 	"golang.org/x/sys/unix"
 )
 

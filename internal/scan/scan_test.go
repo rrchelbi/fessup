@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/proc"
 )
 
 func emptyFile(t *testing.T) string {
@@ -160,7 +160,7 @@ func TestScanAgreesWithLsof(t *testing.T) {
 	slices.Sort(want)
 	slices.Sort(got)
 	if len(want) < 3 || !slices.Equal(got, want) {
-		t.Errorf("culprit found %v, lsof found %v", got, want)
+		t.Errorf("fessup found %v, lsof found %v", got, want)
 	}
 }
 

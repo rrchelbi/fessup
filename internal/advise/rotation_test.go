@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/rrchelbi/culprit/internal/origin"
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/origin"
+	"github.com/rrchelbi/fessup/internal/proc"
 )
 
 const hupCaught = 1 << 0

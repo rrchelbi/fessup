@@ -8,7 +8,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/proc"
 )
 
 type DeletedResult struct {

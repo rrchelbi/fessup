@@ -2,7 +2,7 @@
 # Adds a job to your crontab that writes for 50 seconds every minute, or
 # removes it again. Only lines tagged with the marker are ever removed.
 set -eu
-marker="# culprit-offender"
+marker="# fessup-offender"
 case ${1:-} in
 install)
 	log=$(realpath "${2:?usage: cron.sh install <file>}")

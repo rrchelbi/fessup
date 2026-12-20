@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/rrchelbi/culprit/internal/origin"
-	"github.com/rrchelbi/culprit/internal/proc"
-	"github.com/rrchelbi/culprit/internal/scan"
+	"github.com/rrchelbi/fessup/internal/origin"
+	"github.com/rrchelbi/fessup/internal/proc"
+	"github.com/rrchelbi/fessup/internal/scan"
 )
 
 const me = 1000
@@ -20,6 +21,13 @@ type fakeSystem struct {
 	files    map[string]string
 	cmdlines map[int][]string
 	statuses map[int]proc.Status
+	links    map[string]string
+	dirs     map[string]fakeDir
+}
+
+type fakeDir struct {
+	uid, gid int
+	mode     fs.FileMode
 }
 
 func (f fakeSystem) env(euid int) env {
@@ -58,6 +66,20 @@ func (f fakeSystem) env(euid int) env {
 				return st, nil
 			}
 			return proc.Status{}, fs.ErrNotExist
+		},
+		resolve: func(path string) (string, error) {
+			if target, ok := f.links[path]; ok {
+				return target, nil
+			}
+			return path, nil
+		},
+		userName:  func(uid int) string { return "user" + strconv.Itoa(uid) },
+		groupName: func(gid int) string { return "group" + strconv.Itoa(gid) },
+		stat: func(path string) (int, int, fs.FileMode, error) {
+			if d, ok := f.dirs[path]; ok {
+				return d.uid, d.gid, d.mode, nil
+			}
+			return 0, 0, 0o755, nil
 		},
 	}
 }

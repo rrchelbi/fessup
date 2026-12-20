@@ -1,6 +1,6 @@
 #!/bin/sh
 # Deletes its log but keeps writing to it: the space is only freed when the
-# process exits. culprit --deleted finds it.
+# process exits. fessup --deleted finds it.
 set -eu
 log=${1:?usage: deleter.sh <file>}
 exec 3>>"$log"

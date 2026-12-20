@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rrchelbi/culprit/internal/proc"
+	"github.com/rrchelbi/fessup/internal/proc"
 )
 
 // Mapped summarizes how a process maps a file into memory. Writes through a

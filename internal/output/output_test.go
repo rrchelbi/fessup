@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rrchelbi/culprit/internal/advise"
-	"github.com/rrchelbi/culprit/internal/growth"
-	"github.com/rrchelbi/culprit/internal/origin"
-	"github.com/rrchelbi/culprit/internal/report"
-	"github.com/rrchelbi/culprit/internal/scan"
-	"github.com/rrchelbi/culprit/internal/watch"
+	"github.com/rrchelbi/fessup/internal/advise"
+	"github.com/rrchelbi/fessup/internal/growth"
+	"github.com/rrchelbi/fessup/internal/origin"
+	"github.com/rrchelbi/fessup/internal/report"
+	"github.com/rrchelbi/fessup/internal/scan"
+	"github.com/rrchelbi/fessup/internal/watch"
 )
 
 func TestHumanBytes(t *testing.T) {
@@ -155,7 +155,7 @@ func TestTextRotated(t *testing.T) {
 		"No process has it open.\n\nIt was rotated, but processes still write to the file that had its name before:\n",
 		"/var/log/app.log.1 (device",
 		"Rotated: /var/log/app.log is another file now, but the writers below still write to this one.",
-		"To make them write to /var/log/app.log instead (culprit has not run any of these):\n\n  manual, PID 7\n    $ kill -HUP 7\n\n  logrotate\n    Add copytruncate\n",
+		"To make them write to /var/log/app.log instead (fessup has not run any of these):\n\n  manual, PID 7\n    $ kill -HUP 7\n\n  logrotate\n    Add copytruncate\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)

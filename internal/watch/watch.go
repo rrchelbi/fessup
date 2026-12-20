@@ -19,8 +19,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/rrchelbi/culprit/internal/origin"
-	"github.com/rrchelbi/culprit/internal/scan"
+	"github.com/rrchelbi/fessup/internal/origin"
+	"github.com/rrchelbi/fessup/internal/scan"
 )
 
 var ErrNeedsRoot = errors.New("fanotify needs root")
@@ -203,7 +203,7 @@ func readEvents(ctx context.Context, fd int, handle func(unix.FanotifyEventMetad
 	return nil
 }
 
-// dispatch answers culprit's own opens at once and hands every other event
+// dispatch answers fessup's own opens at once and hands every other event
 // to its own goroutine. Identifying a process opens files such as
 // /etc/passwd; if those are watched too, waiting here would deadlock.
 func (w *watcher) dispatch(meta unix.FanotifyEventMetadata) {
@@ -226,7 +226,7 @@ func (w *watcher) dispatch(meta unix.FanotifyEventMetadata) {
 }
 
 // finish lets a waiting open go ahead. It must happen for every permission
-// event, or the process opening the file hangs until culprit exits.
+// event, or the process opening the file hangs until fessup exits.
 func (w *watcher) finish(meta unix.FanotifyEventMetadata) {
 	if meta.Mask&unix.FAN_OPEN_PERM != 0 {
 		resp := unix.FanotifyResponse{Fd: meta.Fd, Response: unix.FAN_ALLOW}

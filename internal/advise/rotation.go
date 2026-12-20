@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/rrchelbi/culprit/internal/origin"
+	"github.com/rrchelbi/fessup/internal/origin"
 )
 
 // Reopen suggests how to make writers still writing to a rotated file open

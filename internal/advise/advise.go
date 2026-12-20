@@ -5,17 +5,19 @@ package advise
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/rrchelbi/culprit/internal/origin"
-	"github.com/rrchelbi/culprit/internal/proc"
-	"github.com/rrchelbi/culprit/internal/scan"
+	"github.com/rrchelbi/fessup/internal/origin"
+	"github.com/rrchelbi/fessup/internal/proc"
+	"github.com/rrchelbi/fessup/internal/scan"
 )
 
 type Writer struct {
@@ -24,6 +26,9 @@ type Writer struct {
 	// Exited writers were caught by a watch but are gone now: there is
 	// nothing left to kill, but what started them may run them again.
 	Exited bool
+	// Files are those it writes to, when known. They tell a daemon writing
+	// another program's log, such as dockerd, from a writer to stop.
+	Files []string
 }
 
 type Advice struct {
@@ -37,25 +42,47 @@ type Advice struct {
 // The commands it runs only read state: systemctl show, docker inspect and
 // crontab -l.
 type env struct {
-	euid     int
-	run      func(name string, args ...string) (string, error)
-	readFile func(path string) ([]byte, error)
-	glob     func(pattern string) ([]string, error)
-	cmdline  func(pid int) ([]string, error)
-	status   func(pid int) (proc.Status, error)
+	euid      int
+	run       func(name string, args ...string) (string, error)
+	readFile  func(path string) ([]byte, error)
+	glob      func(pattern string) ([]string, error)
+	cmdline   func(pid int) ([]string, error)
+	status    func(pid int) (proc.Status, error)
+	resolve   func(path string) (string, error)
+	userName  func(uid int) string
+	groupName func(gid int) string
+	stat      func(path string) (uid, gid int, mode fs.FileMode, err error)
 }
 
 const lookupTimeout = 2 * time.Second
 
 func systemEnv() env {
 	return env{
-		euid:     os.Geteuid(),
-		run:      runWithTimeout,
-		readFile: os.ReadFile,
-		glob:     filepath.Glob,
-		cmdline:  proc.ReadCmdline,
-		status:   proc.ReadStatus,
+		euid:      os.Geteuid(),
+		run:       runWithTimeout,
+		readFile:  os.ReadFile,
+		glob:      filepath.Glob,
+		cmdline:   proc.ReadCmdline,
+		status:    proc.ReadStatus,
+		resolve:   filepath.EvalSymlinks,
+		userName:  lookupUser,
+		groupName: lookupGroup,
+		stat:      statOwner,
 	}
+}
+
+func lookupGroup(gid int) string {
+	if g, err := user.LookupGroupId(strconv.Itoa(gid)); err == nil {
+		return g.Name
+	}
+	return strconv.Itoa(gid)
+}
+
+func lookupUser(uid int) string {
+	if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+		return u.Username
+	}
+	return strconv.Itoa(uid)
 }
 
 func runWithTimeout(name string, args ...string) (string, error) {
@@ -66,13 +93,16 @@ func runWithTimeout(name string, args ...string) (string, error) {
 }
 
 // For groups writers by what has to be stopped, so a service with ten
-// processes gets one systemctl command rather than ten kills.
+// processes gets one systemctl command rather than ten kills. A daemon
+// writing the log of another program gets advice about that program and its
+// log instead.
 func For(writers []Writer) []Advice {
 	return systemEnv().adviseAll(writers)
 }
 
 func (e env) adviseAll(writers []Writer) []Advice {
 	advice := []Advice{}
+	writers, logs := e.splitLogs(writers)
 	for _, ws := range grouped(writers) {
 		o := ws[0].Origin
 		a := Advice{Origin: o.String(), PIDs: pidsOf(ws)}
@@ -91,6 +121,9 @@ func (e env) adviseAll(writers []Writer) []Advice {
 			a.Notes = append([]string{exitedNote(o)}, a.Notes...)
 		}
 		advice = append(advice, a)
+	}
+	for _, g := range logs {
+		advice = append(advice, e.adviseLog(g)...)
 	}
 	return advice
 }
@@ -237,32 +270,57 @@ func (e env) adviseContainer(a *Advice, o origin.Origin, writers []Writer) {
 }
 
 const dockerInspectFormat = `{{.Name}}	{{.HostConfig.RestartPolicy.Name}}	` +
-	`{{index .Config.Labels "com.docker.compose.project"}}	{{index .Config.Labels "com.docker.compose.service"}}`
+	`{{index .Config.Labels "com.docker.compose.project"}}	{{index .Config.Labels "com.docker.compose.service"}}	` +
+	`{{.HostConfig.LogConfig.Type}}	{{index .HostConfig.LogConfig.Config "max-size"}}	{{index .HostConfig.LogConfig.Config "max-file"}}`
 
-func (e env) adviseDocker(a *Advice, id string) {
-	name := id[:12]
+type dockerContainer struct {
+	name, restart, project, service string
+	logDriver, maxSize, maxFile     string
+}
+
+// inspectDocker falls back to the short ID for a name when docker inspect
+// fails.
+func (e env) inspectDocker(id string) (dockerContainer, bool) {
+	c := dockerContainer{name: id[:12]}
 	out, err := e.run("docker", "inspect", "--format", dockerInspectFormat, id)
 	if err != nil {
-		a.Commands = []string{"docker stop " + name}
-		return
+		return c, false
 	}
 	fields := strings.Split(strings.TrimRight(out, "\n"), "\t")
-	for len(fields) < 4 {
+	for len(fields) < 7 {
 		fields = append(fields, "")
 	}
 	if n := strings.TrimPrefix(fields[0], "/"); n != "" {
-		name = n
+		c.name = n
 	}
-	restart, project, service := fields[1], fields[2], fields[3]
+	c.restart, c.project, c.service = fields[1], fields[2], fields[3]
+	c.logDriver, c.maxSize, c.maxFile = fields[4], fields[5], fields[6]
+	return c, true
+}
 
-	if project != "" && service != "" {
-		a.Commands = []string{fmt.Sprintf("docker compose -p %s stop %s", project, service)}
-		a.Notes = append(a.Notes, fmt.Sprintf("Container %s belongs to Compose project %s: docker compose up would start it again.", name, project))
-	} else {
-		a.Commands = []string{"docker stop " + name}
+func (c dockerContainer) stopCommands() []string {
+	if c.project != "" && c.service != "" {
+		return []string{fmt.Sprintf("docker compose -p %s stop %s", c.project, c.service)}
 	}
-	if restart == "always" {
-		a.Notes = append(a.Notes, "Restart policy always: it comes back when Docker restarts; docker update --restart=no "+name+" prevents that.")
+	return []string{"docker stop " + c.name}
+}
+
+func (c dockerContainer) notes() []string {
+	var notes []string
+	if c.project != "" && c.service != "" {
+		notes = append(notes, fmt.Sprintf("Container %s belongs to Compose project %s: docker compose up would start it again.", c.name, c.project))
+	}
+	if c.restart == "always" {
+		notes = append(notes, "Restart policy always: it comes back when Docker restarts; docker update --restart=no "+c.name+" prevents that.")
+	}
+	return notes
+}
+
+func (e env) adviseDocker(a *Advice, id string) {
+	c, ok := e.inspectDocker(id)
+	a.Commands = c.stopCommands()
+	if ok {
+		a.Notes = append(a.Notes, c.notes()...)
 	}
 }
 

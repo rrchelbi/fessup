@@ -1,4 +1,4 @@
-module github.com/rrchelbi/culprit
+module github.com/rrchelbi/fessup
 
 go 1.27.3
 
